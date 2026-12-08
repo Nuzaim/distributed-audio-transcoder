@@ -50,7 +50,7 @@ services:
       - ../../runtime:/runtime
 
   minio:
-    image: quay.io/minio/minio:latest
+    image: cgr.dev/chainguard/minio:latest
     container_name: minio
     ports:
       - "9000:9000" # API Port (S3 API endpoints)

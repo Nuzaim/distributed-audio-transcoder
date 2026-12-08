@@ -14,9 +14,16 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/aws/aws-sdk-go-v2/aws"
-	"github.com/aws/aws-sdk-go-v2/service/sqs/types"
+	"transcoder-service/utils"
 )
+
+type testDelivery struct {
+	utils.Message
+}
+
+func (testDelivery) Ack() error {
+	return nil
+}
 
 func TestWrapperForCreateHlsStreamWithRealAudio(t *testing.T) {
 	// Locate test audio file
@@ -95,14 +102,14 @@ func TestWrapperForCreateHlsStreamWithRealAudio(t *testing.T) {
 
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
 
-	// Construct SQS message
+	// Construct delivery message
 	msgBody := fmt.Sprintf(`{"job_id": "%s", "input_path": "%s"}`, jobID, localInput)
-	msg := types.Message{
-		Body: aws.String(msgBody),
-		MessageAttributes: map[string]types.MessageAttributeValue{
-			"content_type": {
-				DataType:    aws.String("String"),
-				StringValue: aws.String("application/json"),
+	msg := testDelivery{
+		Message: utils.Message{
+			ID:   jobID,
+			Body: msgBody,
+			Metadata: map[string]string{
+				"content_type": "application/json",
 			},
 		},
 	}
@@ -154,12 +161,11 @@ func TestWrapperForCreateHlsStreamRejectsNonJson(t *testing.T) {
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
 	ctx := context.Background()
 
-	msg := types.Message{
-		Body: aws.String("raw message"),
-		MessageAttributes: map[string]types.MessageAttributeValue{
-			"content_type": {
-				DataType:    aws.String("String"),
-				StringValue: aws.String("text/plain"),
+	msg := testDelivery{
+		Message: utils.Message{
+			Body: "raw message",
+			Metadata: map[string]string{
+				"content_type": "text/plain",
 			},
 		},
 	}
@@ -177,13 +183,35 @@ func TestWrapperForCreateHlsStreamRejectsMissingContentType(t *testing.T) {
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
 	ctx := context.Background()
 
-	msg := types.Message{
-		Body:              aws.String("raw message"),
-		MessageAttributes: map[string]types.MessageAttributeValue{},
+	msg := testDelivery{
+		Message: utils.Message{
+			Body:     "raw message",
+			Metadata: map[string]string{},
+		},
 	}
 
 	err := wrapperForCreateHlsStream(msg, ctx, logger)
 	if err == nil {
 		t.Fatalf("expected error for missing content_type, got nil")
+	}
+}
+
+func TestWrapperForCreateHlsStreamRejectsEmptyInputPath(t *testing.T) {
+	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
+	msg := testDelivery{
+		Message: utils.Message{
+			Body: `{"job_id":"test-job"}`,
+			Metadata: map[string]string{
+				"content_type": "application/json",
+			},
+		},
+	}
+
+	err := wrapperForCreateHlsStream(msg, context.Background(), logger)
+	if err == nil {
+		t.Fatal("expected error for empty input_path, got nil")
+	}
+	if !strings.Contains(err.Error(), "empty input_path") {
+		t.Errorf("expected empty input_path error, got: %v", err)
 	}
 }
