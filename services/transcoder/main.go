@@ -61,11 +61,6 @@ func main() {
 		logger.Error("Failed to create consumer", "err", err)
 		return
 	}
-	go func(){
-		<-ctx.Done()
-		close(messagesChan)
-		logger.Info("Channel closed")
-	}()
 	var deletionWg sync.WaitGroup
 	deletionWg.Go(func(){
 		for processedMessage := range processedMessages {
@@ -93,6 +88,8 @@ func main() {
 			messagesChan <- message
 		}
 	}
+	close(messagesChan)
+	logger.Info("Channel closed")
 	wg.Wait()
 	deletionWg.Wait()
 }
