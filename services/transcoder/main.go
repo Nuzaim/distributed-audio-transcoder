@@ -55,8 +55,8 @@ func main() {
 
 	// AWS credentials use the SDK's default credential provider chain; queue URL, endpoint, and region
 	// should be made configurable for production deployments.
-	var sqsClient utils.Consumer
-	sqsClient, err := utils.CreateSqsClient(ctx, logger)
+	var consumer utils.Consumer
+	consumer, err := utils.CreateSqsClient(ctx, logger)
 	if err != nil {
 		logger.Error("Failed to create consumer", "err", err)
 		return
@@ -73,12 +73,14 @@ func main() {
 		}
 	})
 	for {
-		messages, err := sqsClient.GetMessages(ctx, "/02-queue-with-dead-letter", 2)
+		messages, err := consumer.GetMessages(ctx, "/02-queue-with-dead-letter", 2)
 		if err!=nil{
 			if ctx.Err()!=nil {
 				logger.Info("context cancelled", "err", err)
 				// TODO: Reset the visibility timeout to 0 (using ChangeMessageVisibility) for any received but
 				// unprocessed messages so other workers can immediately claim them instead of waiting for timeout expiry.
+
+				// resetting visibility is related to sqs client, but not related to the consumer.
 				break
 			}
 			logger.Error("get messages from SQS queue", "err", err)
